@@ -1,9 +1,9 @@
 import {
   Annotation,
   Column,
-  ColumnAbsentError,
   ColumnsCollection,
   collectLinkerColumns,
+  collectLinkerIds,
   createGlobalPObjectId,
   DataColumn,
   extractPObjectId,
@@ -119,19 +119,12 @@ export const exactMatch = (value: string) => [{ type: "exact" as const, value }]
  * Spec behind a `PlRef`, or undefined when there is nothing to render from.
  *
  * A missing column is a normal state for this block, not an error: it works with
- * whatever the upstream graph happens to provide and ignores the rest. So all
- * three resolution statuses collapse to "render nothing" here.
- *
- * `Column(ref)` already returns undefined while a column is still resolving; the
- * guard exists only for the `absent` status, where it throws `ColumnAbsentError`
- * instead. Guarding on the status rather than catching keeps exceptions out of
- * the control flow — and note `absent` is not the definitive "gone for good" its
- * name suggests: it shows up in perfectly normal configurations, so it must stay
- * silent rather than drive any user-facing warning.
+ * whatever the upstream graph happens to provide and ignores the rest. `Column(ref)`
+ * returns undefined both while a column resolves and when it is absent, and `absent`
+ * shows up in normal configurations too, so it must not drive a warning.
  */
 export function getSpecByRef(ref: PlRef | undefined): PColumnSpec | undefined {
-  if (ref === undefined || DataColumn.getStatusByPlRef(ref) === "absent") return undefined;
-  return Column(ref)?.getSpec();
+  return ref === undefined ? undefined : Column(ref)?.getSpec();
 }
 
 /** Common host-side exclude selectors shared across filter/rank/table discovery.
@@ -705,8 +698,10 @@ export function buildCollection(
     let linkerSpecs: PColumnSpec[];
     try {
       linkerSpecs = collectLinkerColumns(c).map((l) => l.getSpec());
-    } catch (e) {
-      if (!(e instanceof ColumnAbsentError)) scoresPending = true;
+    } catch {
+      // The SDK throws the same error for both; the status tells them apart.
+      if (collectLinkerIds(c).some((id) => DataColumn.getStatusById(id) === "resolving"))
+        scoresPending = true;
       return false;
     }
     return (
