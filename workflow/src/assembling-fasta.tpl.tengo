@@ -38,6 +38,8 @@ self.body(func(inputs) {
     // even when ANARCI cannot number any sequences (e.g. heavily engineered scaffolds)
      anarciBuilder := exec.builder().
         software(anarciSw).
+        cpu(4).
+        mem("8GiB").
         arg("-i").arg("assembling.fasta").
         arg("--scheme").arg("kabat").
         arg("--ncpu").argWithVar("{system.cpu}").
@@ -57,7 +59,9 @@ self.body(func(inputs) {
 
     kabatSw := assets.importSoftware("@platforma-open/milaboratories.top-antibodies.anarci-kabat:main")
     kabatExec := exec.builder().
-        software(kabatSw)
+        software(kabatSw).
+        cpu(1).
+        mem("4GiB")
     if isSingleCell {
         kabatExec = kabatExec.addFile("anarci.csv_KL.csv", anarciBuilder.getFile("anarci.csv_KL.csv")).
             arg("--kl_csv").arg("anarci.csv_KL.csv").
