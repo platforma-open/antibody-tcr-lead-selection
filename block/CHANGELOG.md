@@ -1,5 +1,12 @@
 # @platforma-open/milaboratories.top-antibodies
 
+## 5.1.2
+
+### Patch Changes
+
+- 7176af3: Request CPU and memory for the ANARCI and Kabat steps, so "Apply Kabat numbering" still runs on workflow SDK 7, which refuses a command without them.
+- cb9c0cc: Build on SDK 1.97.0, so picking a dataset no longer fails when the project holds an experiment design. The older SDK read every result-pool export as a column, and a design has no axes.
+
 ## 5.1.1
 
 ### Patch Changes
