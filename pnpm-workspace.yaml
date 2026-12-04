@@ -15,7 +15,7 @@ catalog:
   # SDK packages - EXACT VERSIONS (no ^ or ~)
   "@milaboratories/ts-builder": 1.9.0
   "@milaboratories/ts-configs": 1.4.1
-  "@platforma-sdk/workflow-tengo": 7.2.0
+  "@platforma-sdk/workflow-tengo": 7.2.1
   "@platforma-sdk/model": 1.97.0
   "@platforma-sdk/ui-vue": 1.97.0
   "@platforma-sdk/tengo-builder": 4.1.34
