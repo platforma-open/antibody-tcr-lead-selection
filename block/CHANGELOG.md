@@ -1,5 +1,11 @@
 # @platforma-open/milaboratories.top-antibodies
 
+## 5.1.3
+
+### Patch Changes
+
+- b328437: Update workflow SDK
+
 ## 5.1.2
 
 ### Patch Changes
