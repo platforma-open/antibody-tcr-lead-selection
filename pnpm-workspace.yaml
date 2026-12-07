@@ -22,7 +22,7 @@ catalog:
   "@platforma-sdk/package-builder": 3.18.1
   "@platforma-sdk/block-tools": 2.24.0
   "@platforma-sdk/block-kind": 1.1.1
-  "@platforma-sdk/test": 1.97.0
+  "@platforma-sdk/test": 1.97.3
   "@milaboratories/helpers": 1.14.7
   "@milaboratories/graph-maker": 1.7.2
   "@milaboratories/multi-sequence-alignment": 1.47.24
