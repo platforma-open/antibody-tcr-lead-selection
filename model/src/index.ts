@@ -55,17 +55,13 @@ import {
   MIN_RANKING_WEIGHT,
   rankingLevelLabels,
   rankingLevelOf,
-  readInitializedForAnchor,
   recordSource,
   matchToColumnId,
 } from "./util";
 import { kind } from "@platforma-open/milaboratories.top-antibodies.kind";
-import {
-  convertFilterUI,
-  convertRankingOrderUI,
-  convertRankingOrderUIForParams,
-} from "./converters";
+import { convertFilterUI, convertRankingOrderUI } from "./converters";
 import { blockDataModel } from "./dataModel";
+import { applyParams, templateParams } from "./params";
 import type { BlockArgs, BlockData } from "./types";
 
 export * from "./types";
@@ -219,39 +215,8 @@ function sampledRowsGraphColumns(
 }
 
 export const platforma = BlockModelV3.create({ dataModel: blockDataModel, kind })
-
-  // Inverse of `init` — the same fields, projected back out for template export.
-  // The ranking and filter entries travel: `relocateBlockIds` points every
-  // column identifier they carry at the blocks of the project being built
-  // before the kind's parser or `init` ever see them. They go out through the
-  // same converters the args lambda uses, so the per-row UI extras (`id`,
-  // `isExpanded`) stay behind.
-  //
-  // View state — the table, the four graphs, the alignment model — never
-  // crosses, nor does `inVivoScoreRemovedNotice`, which a migration sets for the
-  // stored projects it affected and not for a project built here. The two
-  // `…InitializedForAnchor` slots do cross, and they carry their weight: each
-  // holds a bare stringified anchor beside the preset it was applied under, so
-  // relocation rewrites the anchor while leaving the preset alone, and the
-  // applied block recognizes the ranking and filter lists above as already
-  // applied instead of replacing them with the landing dataset's defaults.
-  // They go out through `readInitializedForAnchor`, so a slot still stored as
-  // the old joined string leaves split, in the shape the kind accepts.
-  .templateParams((data) => ({
-    input: data.input,
-
-    preset: data.preset,
-    topClonotypes: data.topClonotypes,
-    kabatNumbering: data.kabatNumbering,
-    rankingMode: data.rankingMode,
-    rankingOrder: convertRankingOrderUIForParams(data.rankingOrder),
-    filters: convertFilterUI(data.filters),
-    diversificationColumn: data.diversificationColumn,
-    filtersInitializedForAnchor: readInitializedForAnchor(data.filtersInitializedForAnchor),
-    rankingsInitializedForAnchor: readInitializedForAnchor(data.rankingsInitializedForAnchor),
-
-    customBlockLabel: data.customBlockLabel,
-  }))
+  .templateParams(templateParams)
+  .applyParams(applyParams)
 
   .args<BlockArgs>((data) => {
     const inputAnchor = getInputAnchorRef(data);
