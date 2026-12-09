@@ -34,6 +34,7 @@ import {
 import {
   buildCollection,
   CLUSTER_ID_AXIS_NAMES,
+  clusteringOptionLabel,
   defaultSubtitle,
   exactMatch,
   getInputAnchorRef,
@@ -799,10 +800,13 @@ export const platforma = BlockModelV3.create({ dataModel: blockDataModel, kind }
         ) {
           continue;
         }
-        // Name the option after the clustering block that produced the linker, which is
-        // the last step of its trace
+        // Name the option after the clustering block that produced the linker: its kind, read
+        // from the cluster axis, and its label, the last step of the linker's trace
         const trace = readAnnotationJson(linkerSpec, Annotation.Trace);
-        let label = (Array.isArray(trace) ? trace.at(-1)?.label : undefined) || "Cluster";
+        let label = clusteringOptionLabel(
+          clusterAxis.domain,
+          Array.isArray(trace) ? trace.at(-1)?.label : undefined,
+        );
         // A clustering run on a subset says which: two clusterings with the same settings
         // otherwise read the same.
         const clusterSubset = inputSubsetOf(clusterAxis.domain);

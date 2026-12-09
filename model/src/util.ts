@@ -145,6 +145,34 @@ export const CLUSTER_ID_AXIS_NAMES: ReadonlySet<string> = new Set([
 ]);
 export const isClusterIdAxisName = (name: string): boolean => CLUSTER_ID_AXIS_NAMES.has(name);
 
+/** Clustering block titles by the algorithm each block stamps on its cluster axis. */
+const CLUSTERING_TITLES: Readonly<Record<string, string>> = {
+  mmseqs2: "Sequence Clustering",
+  "mmseqs2-paratope": "Paratope Clustering",
+  "embedding-hdbscan": "Embedding Clustering",
+  foldseek: "3D Structure Clustering",
+};
+
+/**
+ * The name of a diversification option: the title of the clustering block that made the
+ * cluster axis, then that block's own label. A custom block label alone does not say what kind
+ * of clustering it is. The title is left out when the label already says it, and an unknown
+ * algorithm leaves the label alone.
+ */
+export function clusteringOptionLabel(
+  clusterAxisDomain: Record<string, string> | undefined,
+  blockLabel: string | undefined,
+): string {
+  // Paratope clustering still writes the algorithm under the pre-peptide `pl7.app/vdj/` key.
+  const algorithm =
+    clusterAxisDomain?.["pl7.app/clustering/algorithm"] ??
+    clusterAxisDomain?.["pl7.app/vdj/clustering/algorithm"];
+  const title = algorithm === undefined ? undefined : CLUSTERING_TITLES[algorithm];
+  if (!blockLabel) return title ?? "Cluster";
+  if (!title || blockLabel.toLowerCase().includes(title.toLowerCase())) return blockLabel;
+  return `${title} / ${blockLabel}`;
+}
+
 /**
  * Host-side excludes for the "selectable for filter/rank" discovery: linkers,
  * per-sequence annotations, the label column, clonotype-mapping (clusterId-named)

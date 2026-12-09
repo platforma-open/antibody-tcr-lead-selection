@@ -2,6 +2,7 @@ import type { AxisSpec, ColumnRecipe, PColumnSpec } from "@platforma-sdk/model";
 import { canonicalizeAxisId, createGlobalPObjectId } from "@platforma-sdk/model";
 import { describe, expect, test } from "vitest";
 import {
+  clusteringOptionLabel,
   defaultsForSubset,
   defaultClusteringSubset,
   isOnAnchorAxes,
@@ -596,5 +597,65 @@ describe("dataset boundary of score defaults", () => {
     ])("$why", ({ axesSpec, path, expected }) => {
       expect(isKeyedByAnchorRecords(col({ axesSpec }), path, anchor)).toBe(expected);
     });
+  });
+});
+
+describe("clusteringOptionLabel", () => {
+  test.each<{
+    why: string;
+    domain: Record<string, string> | undefined;
+    blockLabel: string | undefined;
+    expected: string;
+  }>([
+    {
+      why: "3D structure clustering with a custom label gets the block title in front",
+      domain: { "pl7.app/clustering/algorithm": "foldseek", "pl7.app/clustering/blockId": "b1" },
+      blockLabel: "Single-cell novel",
+      expected: "3D Structure Clustering / Single-cell novel",
+    },
+    {
+      why: "sequence clustering",
+      domain: { "pl7.app/clustering/algorithm": "mmseqs2" },
+      blockLabel: "CDR3 aa, 80%",
+      expected: "Sequence Clustering / CDR3 aa, 80%",
+    },
+    {
+      why: "paratope clustering, algorithm under the pl7.app/vdj/ key",
+      domain: { "pl7.app/vdj/clustering/algorithm": "mmseqs2-paratope" },
+      blockLabel: "Bulk",
+      expected: "Paratope Clustering / Bulk",
+    },
+    {
+      why: "embedding clustering",
+      domain: { "pl7.app/clustering/algorithm": "embedding-hdbscan" },
+      blockLabel: "ESM-2",
+      expected: "Embedding Clustering / ESM-2",
+    },
+    {
+      why: "a label that already names the clustering kind is kept as is",
+      domain: { "pl7.app/vdj/clustering/algorithm": "mmseqs2-paratope" },
+      blockLabel: "Single-cell paratope clustering",
+      expected: "Single-cell paratope clustering",
+    },
+    {
+      why: "an unknown algorithm leaves the label alone",
+      domain: { "pl7.app/clustering/algorithm": "something-new" },
+      blockLabel: "My clusters",
+      expected: "My clusters",
+    },
+    {
+      why: "no label: the block title",
+      domain: { "pl7.app/clustering/algorithm": "foldseek" },
+      blockLabel: undefined,
+      expected: "3D Structure Clustering",
+    },
+    {
+      why: "no label and no known algorithm",
+      domain: undefined,
+      blockLabel: "",
+      expected: "Cluster",
+    },
+  ])("$why", ({ domain, blockLabel, expected }) => {
+    expect(clusteringOptionLabel(domain, blockLabel)).toBe(expected);
   });
 });
