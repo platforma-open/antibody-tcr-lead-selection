@@ -128,12 +128,11 @@ export function useAnchorSyncedDefaults(options: UseAnchorSyncedDefaultsOptions)
       // string parses as no identifier at all and would not relocate.
       const currentAnchorKey = currentAnchor ? (anchorInitializedId(currentAnchor) ?? null) : null;
       const initializedAnchorKey = getInitializedAnchorKey?.();
-      // The persisted slot records the anchor only. When the input changed in this session (a
-      // new dataset filter keeps the anchor), the lists were initialized for the previous one, so
-      // the slot does not count.
       const inputChanged = lastKnownInput.value !== null && lastKnownInput.value !== input;
-      const isAlreadyInitialized =
-        currentAnchorKey && initializedAnchorKey === currentAnchorKey && !inputChanged;
+      // The slot counts even when the input just changed: picking an input in the UI clears the
+      // slot (see pickInput), so a slot that matches the new anchor came with the same update as
+      // the lists — a project template or an agent setting the block up — and the lists are kept.
+      const isAlreadyInitialized = currentAnchorKey && initializedAnchorKey === currentAnchorKey;
 
       // No anchor = clear state and reset initialized tracking
       if (input === null) {

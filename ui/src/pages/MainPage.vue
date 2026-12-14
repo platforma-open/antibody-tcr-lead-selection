@@ -26,7 +26,7 @@ import {
 } from "@platforma-sdk/ui-vue";
 import { computed, ref, watch } from "vue";
 import { useApp } from "../app";
-import { isSequenceColumn } from "../util";
+import { isSequenceColumn, pickInput } from "../util";
 import FilterList from "./components/FilterList.vue";
 import RankList from "./components/RankList.vue";
 
@@ -149,16 +149,18 @@ const selectedClusterColumnValue = computed<string | undefined>({
   },
 });
 
-// When the input (dataset or its filter) changes, clear diversificationColumn.
-// Then auto-set the default once options for the current input are available. The model marks
-// which clusterings qualify (`isDefault`).
+// The dataset picker. Picking another input clears the settings chosen for the previous one
+// (see pickInput); a data update that brings an input with its settings keeps them.
+const selectedInput = computed({
+  get: () => app.model.data.input,
+  set: (v) => pickInput(app.model.data, v),
+});
+
+// Auto-set the default diversificationColumn once options for the current input are available.
+// The model marks which clusterings qualify (`isDefault`).
 watch(
   [inputKey, () => JSON.stringify(app.model.outputs.clusterColumnOptions ?? null)],
-  ([input], oldValues) => {
-    const oldInput = oldValues?.[0];
-    if (oldInput && input && input !== oldInput) {
-      app.model.data.diversificationColumn = undefined;
-    }
+  ([input]) => {
     const options = app.model.outputs.clusterColumnOptions;
     if (!options?.length || options[0].forInput !== input) return;
     const defaultOption = options.find((o) => o.isDefault);
@@ -204,15 +206,19 @@ const selectedPresetValue = computed<string>({
   },
 });
 
-// Reset preset when the input (dataset or its filter) or the modality changes: a preset chosen
-// for one input is not assumed to fit another. `modality` is undefined while the outputs
-// resolve, on mount and again whenever the pack is updated; those transitions are not a change
-// of modality, and resetting on them wipes the preset and with it the ranking and filter lists.
-watch([inputKey, () => app.model.outputs.modality], ([key, modality], [prevKey, prevModality]) => {
-  const hydrating = modality === undefined || prevModality === undefined;
-  if (key === prevKey && hydrating) return;
-  app.model.data.preset = undefined;
-});
+// Reset the preset when the modality changes to one it is not a preset of (the two modalities
+// have no preset in common). A preset that fits came with the new input, so it stays. `modality`
+// is undefined while the outputs resolve, on mount and again whenever the pack is updated; those
+// transitions are not a change of modality, and resetting on them wipes the preset and with it
+// the ranking and filter lists. Picking another input resets the preset itself (see pickInput).
+watch(
+  () => app.model.outputs.modality,
+  (modality, prevModality) => {
+    if (modality === undefined || prevModality === undefined) return;
+    const fits = presetOptions.value.some((o) => o.value === selectedPresetValue.value);
+    if (!fits) app.model.data.preset = undefined;
+  },
+);
 
 // Detect if selected dataset is Immunoglobulins (IG) vs TCR
 const isIGDataset = computed<boolean | undefined>(() => {
@@ -297,7 +303,7 @@ watch(
 
       <!-- First element: Select dataset (with optional filter dropdown) -->
       <PlDatasetSelector
-        v-model="app.model.data.input"
+        v-model="selectedInput"
         :options="app.model.outputs.datasetOptions"
         label="Select dataset"
         clearable

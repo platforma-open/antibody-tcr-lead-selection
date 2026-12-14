@@ -81,6 +81,7 @@ export {
 } from "./util";
 export type { RankingLevel } from "./util";
 export { blockDataModel } from "./dataModel";
+export { applyParams } from "./params";
 export type Href = InferHrefType<typeof platforma>;
 export type BlockOutputs = InferOutputsType<typeof platforma>;
 
