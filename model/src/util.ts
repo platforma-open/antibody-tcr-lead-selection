@@ -146,9 +146,53 @@ export const CLUSTER_ID_AXIS_NAMES: ReadonlySet<string> = new Set([
 export const isClusterIdAxisName = (name: string): boolean => CLUSTER_ID_AXIS_NAMES.has(name);
 
 /**
+ * Per-sample data stays out of everything keyed by clonotype: the filter and
+ * ranking options and the result table.
+ *
+ * The block selects clonotypes. A filter or a ranking reads one value per
+ * clonotype, and the table shows one row per selected clonotype. A column keyed
+ * by the sample axis has a value per sample, and one clonotype can occur in
+ * several samples, so it has no single value for a clonotype. The join behind
+ * the table has no way to reduce several values to one: it keeps them all, and
+ * the clonotype's row repeats once per value. A summary such as the number of
+ * samples or supporting cells is meaningful per clonotype only when an upstream
+ * block computes it as a clonotype-keyed column.
+ *
+ * Two rules enforce this, and both discoveries apply both:
+ *
+ * - {@link perSampleColumnSelector} drops a column that carries the sample axis
+ *   from the results.
+ * - {@link withoutPerSampleLinkers} removes, before discovery, a linker that
+ *   carries the sample axis, so discovery cannot walk through it. The single-cell
+ *   cell linker `[sampleId, cellId, clonotypeKey]` is one: the engine joins along
+ *   it from a clonotype to each of its cells and then drops the cell axes, so
+ *   every column reached through it repeats the clonotype once per cell. Each
+ *   such column is joined separately and the copies multiply, so a clonotype of
+ *   `c` cells becomes `c^n` rows for `n` columns, which exhausts memory on real
+ *   data. The first rule alone does not cover a column found one linker further
+ *   on, from the cells, that no longer carries the sample axis.
+ */
+export function perSampleColumnSelector(sampleAxisName: string): RelaxedColumnSelector {
+  return { axes: [{ name: exactMatch(sampleAxisName) }], partialAxesMatch: true };
+}
+
+/** Removes the linkers that carry the sample axis from `collection`; see {@link perSampleColumnSelector}. */
+export function withoutPerSampleLinkers(
+  collection: ColumnsCollection,
+  sampleAxisName: string,
+): ColumnsCollection {
+  return collection.filter({
+    exclude: {
+      annotations: { [Annotation.IsLinkerColumn]: exactMatch("true") },
+      ...perSampleColumnSelector(sampleAxisName),
+    },
+  });
+}
+
+/**
  * Host-side excludes for the "selectable for filter/rank" discovery: linkers,
  * per-sequence annotations, the label column, clonotype-mapping (clusterId-named)
- * columns, and per-sample (sampleId-axis) columns. Pushed into `discover`/`filter`
+ * columns, and per-sample columns (see {@link perSampleColumnSelector}). Pushed into `discover`/`filter`
  * so non-matching columns never have their spec fetched into the sandbox. The two
  * predicates that CAN'T be selectors — File value type and lead-selection-produced
  * columns — remain in {@link isSelectableMatch}, paid only for the survivors.
@@ -158,7 +202,7 @@ export function discoveryExcludeSelectors(sampleAxisName: string): RelaxedColumn
     ...commonExcludeSelectors,
     { name: exactMatch(Annotation.Label) },
     ...[...CLUSTER_ID_AXIS_NAMES].map((name) => ({ name: exactMatch(name) })),
-    { axes: [{ name: exactMatch(sampleAxisName) }], partialAxesMatch: true },
+    perSampleColumnSelector(sampleAxisName),
   ];
 }
 
@@ -663,18 +707,20 @@ export function buildCollection(
   const anchorSpec = getSpecByRef(inputAnchor);
   if (!anchorSpec) return undefined;
 
-  // Host-driven base: the whole upstream result pool. Linker columns are kept in
-  // the source so anchored discovery can traverse them; they're dropped from
-  // results (along with label/cluster-mapping/per-sample columns) host-side via
-  // `discoveryExcludeSelectors`. Only File / lead-selection-produced survive to
-  // the `isSelectableMatch` post-filter.
-  const collection = ColumnsCollection(["result_pool"]);
+  const sampleAxisName = anchorSpec.axesSpec[0].name;
+
+  // Host-driven base: the whole upstream result pool minus the linkers that carry
+  // the sample axis (see `perSampleColumnSelector`). The other linker columns are
+  // kept in the source so anchored discovery can traverse them; they're dropped
+  // from results (along with label/cluster-mapping/per-sample columns) host-side
+  // via `discoveryExcludeSelectors`. Only File / lead-selection-produced survive
+  // to the `isSelectableMatch` post-filter.
+  const collection = withoutPerSampleLinkers(ColumnsCollection(["result_pool"]), sampleAxisName);
 
   // Use the full 2-axis input anchor as the discovery anchor. The anchored ID
   // deriver keys idx:0=sampleId, idx:1=clonotypeKey — matching the workflow's
   // `addAnchor("main", inputAnchor)` reference frame — so discovered column ids
   // resolve correctly in bundleBuilder.
-  const sampleAxisName = anchorSpec.axesSpec[0].name;
   const allMatches = dedupByLeafId(
     collection
       .discover({
