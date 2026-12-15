@@ -1,5 +1,11 @@
 # @platforma-open/milaboratories.top-antibodies.workflow
 
+## 5.4.4
+
+### Patch Changes
+
+- 3533dc1: Update the block test SDK to 1.97.3.
+
 ## 5.4.3
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @platforma-open/milaboratories.top-antibodies.model
 
+## 5.6.0
+
+### Minor Changes
+
+- 016598c: The block can now take params onto an existing block: the dataset, preset, ranking and filters are set as the params say, while the table and graph views stay, and ranking and filter cards on the same column keep their open or closed state.
+
 ## 5.5.2
 
 ### Patch Changes

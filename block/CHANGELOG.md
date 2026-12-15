@@ -1,5 +1,12 @@
 # @platforma-open/milaboratories.top-antibodies
 
+## 5.1.4
+
+### Patch Changes
+
+- 016598c: The block can now take params onto an existing block: the dataset, preset, ranking and filters are set as the params say, while the table and graph views stay, and ranking and filter cards on the same column keep their open or closed state.
+- 3533dc1: Update the block test SDK to 1.97.3.
+
 ## 5.1.3
 
 ### Patch Changes

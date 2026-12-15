@@ -1,5 +1,11 @@
 # @platforma-open/milaboratories.top-antibodies.test
 
+## 1.2.8
+
+### Patch Changes
+
+- 3533dc1: Update the block test SDK to 1.97.3.
+
 ## 1.2.7
 
 ### Patch Changes
