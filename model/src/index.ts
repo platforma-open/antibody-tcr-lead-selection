@@ -49,6 +49,8 @@ import {
   isPresenceOnlyColumn,
   ANCHORED_DISCOVERY,
   isProducedByLeadSelection,
+  perSampleColumnSelector,
+  withoutPerSampleLinkers,
   isRankableMatch,
   isUsableRankingWeight,
   MAX_RANKING_WEIGHT,
@@ -454,7 +456,7 @@ export const platforma = BlockModelV3.create({ dataModel: blockDataModel, kind }
         include: { axes: [{ name: exactMatch(anchorClonotypeAxisName) }], partialAxesMatch: true },
         exclude: [
           { annotations: { [Annotation.IsLinkerColumn]: "true" } },
-          { axes: [{ name: exactMatch(result.sampleAxisName) }], partialAxesMatch: true },
+          perSampleColumnSelector(result.sampleAxisName),
           { annotations: { [Annotation.HideDataFromUi]: exactMatch("true") } },
           { annotations: { [Annotation.HideDataFromGraphs]: exactMatch("true") } },
         ],
@@ -541,8 +543,16 @@ export const platforma = BlockModelV3.create({ dataModel: blockDataModel, kind }
     );
     if (!clonotypeAxisMatches) return undefined;
 
-    const poolDiscovered = ColumnsCollection()
-      .discover({ anchors: { main: leadSelectionSpec }, ...ANCHORED_DISCOVERY })
+    // One row per selected clonotype: per-sample columns and the linkers that lead
+    // to them stay out, as in the filter and ranking options (see
+    // `perSampleColumnSelector`).
+    const sampleAxisName = anchorSpec.axesSpec[0].name;
+    const poolDiscovered = withoutPerSampleLinkers(ColumnsCollection(), sampleAxisName)
+      .discover({
+        anchors: { main: leadSelectionSpec },
+        ...ANCHORED_DISCOVERY,
+        exclude: perSampleColumnSelector(sampleAxisName),
+      })
       .getColumns()
       .filter((c) => {
         const spec = c.getSpec();
