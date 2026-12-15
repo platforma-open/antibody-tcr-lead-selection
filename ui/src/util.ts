@@ -1,6 +1,40 @@
-import type { PlTableFilter } from "@platforma-open/milaboratories.top-antibodies.model";
+import type { BlockData, PlTableFilter } from "@platforma-open/milaboratories.top-antibodies.model";
+import {
+  getInputAnchorRef,
+  getInputFilterRef,
+  inputKeyOf,
+} from "@platforma-open/milaboratories.top-antibodies.model";
 import type { PColumnIdAndSpec, PTableColumnSpec } from "@platforma-sdk/model";
 import { toRaw } from "vue";
+
+type InputSettings = Pick<
+  BlockData,
+  | "input"
+  | "preset"
+  | "diversificationColumn"
+  | "filtersInitializedForAnchor"
+  | "rankingsInitializedForAnchor"
+>;
+
+/**
+ * The user picks a dataset (or its filter). Settings chosen for the previous input do not carry
+ * over: the preset and the diversification column are cleared, and so are the records of which
+ * input the filter and ranking lists were filled for, so the lists take the new input's defaults.
+ *
+ * This is done on the pick and not by a watcher on the data: a data update that brings a new
+ * input together with its settings (a project template, an agent) keeps those settings.
+ */
+export function pickInput(data: InputSettings, input: BlockData["input"]): void {
+  const inputKey = (d: Pick<BlockData, "input">) =>
+    inputKeyOf(getInputAnchorRef(d), getInputFilterRef(d));
+  const changed = inputKey({ input }) !== inputKey(data);
+  data.input = input;
+  if (!changed) return;
+  data.preset = undefined;
+  data.diversificationColumn = undefined;
+  data.filtersInitializedForAnchor = undefined;
+  data.rankingsInitializedForAnchor = undefined;
+}
 
 /**
  * A copy of a picked option's value. Storing the option's own object would tie the selection to

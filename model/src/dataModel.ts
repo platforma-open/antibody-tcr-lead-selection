@@ -17,6 +17,7 @@ import type {
   LegacyBlockArgs,
   LegacyUiState,
 } from "./types";
+import { DEFAULT_RANKING_MODE, DEFAULT_TOP_CLONOTYPES } from "./params";
 import { readInitializedForAnchor, withRankingWeights } from "./util";
 
 const defaultSelectionPlotState = (): BlockData["selectionPlotState"] => ({
@@ -130,22 +131,20 @@ export const blockDataModel = new DataModelBuilder({ kind })
     ...rest,
     subtitleLabel: defaultBlockLabel === "Select dataset" ? "" : (defaultBlockLabel ?? ""),
   }))
-  // `params` is absent when a block is created by hand rather than from a
-  // template, so every field the contract carries keeps its own default.
-  .init(({ params }) => ({
-    customBlockLabel: params?.customBlockLabel ?? "",
+  // The defaults only: the model declares `applyParams`, so a block built from params is
+  // `applyParams(defaults, params)` and `init` never sees them.
+  .init(() => ({
+    customBlockLabel: "",
     // The input's label comes from the result pool, which `init` cannot reach; the UI keeps it
     // in sync.
     subtitleLabel: "",
-    input: params?.input,
-    topClonotypes: params?.topClonotypes ?? 100,
-    kabatNumbering: params?.kabatNumbering,
-    // A template's rows may predate weights, so fill them as the migration does.
-    rankingOrder: withRankingWeights(params?.rankingOrder ?? []),
-    // A new block behaves as the block always has; `balanced` is opted into.
-    rankingMode: params?.rankingMode ?? "priority",
-    filters: params?.filters ?? [],
-    diversificationColumn: params?.diversificationColumn,
+    input: undefined,
+    topClonotypes: DEFAULT_TOP_CLONOTYPES,
+    kabatNumbering: undefined,
+    rankingOrder: [],
+    rankingMode: DEFAULT_RANKING_MODE,
+    filters: [],
+    diversificationColumn: undefined,
     tableState: createPlDataTableStateV2(),
     graphStateUMAP: {
       title: "Sequence Space UMAP",
@@ -170,8 +169,8 @@ export const blockDataModel = new DataModelBuilder({ kind })
       currentTab: null,
     },
     alignmentModel: {},
-    filtersInitializedForAnchor: params?.filtersInitializedForAnchor,
-    rankingsInitializedForAnchor: params?.rankingsInitializedForAnchor,
-    preset: params?.preset,
+    filtersInitializedForAnchor: undefined,
+    rankingsInitializedForAnchor: undefined,
+    preset: undefined,
     inVivoScoreRemovedNotice: undefined,
   }));

@@ -112,7 +112,7 @@ export type BlockData_Ver_2026_08_20 = Omit<
 };
 
 export type BlockData_Ver_2026_10_08 = Omit<BlockData_Ver_2026_08_20, "rankingOrder"> & {
-  /** Ranking rows, every one carrying a weight — `.init` and `Ver_2026_10_08` fill it in. */
+  /** Ranking rows, every one carrying a weight — `applyParams` and `Ver_2026_10_08` fill it in. */
   rankingOrder: WeightedRankingOrderUI[];
   /**
    * How the criteria combine. `priority` — the original behaviour — is the default
