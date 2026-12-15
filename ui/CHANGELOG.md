@@ -1,5 +1,12 @@
 # @platforma-open/milaboratories.top-antibodies.ui
 
+## 5.4.4
+
+### Patch Changes
+
+- Updated dependencies [a68a150]
+  - @platforma-open/milaboratories.top-antibodies.model@5.6.1
+
 ## 5.4.3
 
 ### Patch Changes
