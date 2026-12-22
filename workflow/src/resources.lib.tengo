@@ -1,0 +1,23 @@
+f := import("@platforma-sdk/workflow-tengo:exec.formula")
+
+// Include optional files in the total. Backends without resource formulas
+// retain each step's previous RAM request.
+request := func(cpu, slope, baseGiB, floorGiB, fallbackGiB) {
+    ram := f.size().times(slope).plus(f.gib(baseGiB)).
+        atLeast(f.gib(floorGiB)).staticFallback(f.gib(fallbackGiB))
+    return { onCPU: { cpu: cpu, ram: ram } }
+}
+
+// The input writer emits two lines per record. Reserve 125 GiB per million
+// records, plus 2 GiB. Only the FASTA file contributes to the line count.
+anarciRam := f.lineCount("fasta").times(f.gib(1)).dividedBy(16000).
+    plus(f.gib(2)).atLeast(f.gib(4)).staticFallback(f.gib(32))
+
+export {
+    filter: request(1, 90, 2, 16, 16),
+    sampler: request(1, 116, 2, 4, 16),
+    spectratype: request(1, 160, 2, 4, 16),
+    fasta: request(1, 45, 1, 4, 4),
+    kabat: request(16, 30, 1, 4, 32),
+    anarci: { onCPU: { cpu: 16, ram: anarciRam } }
+}

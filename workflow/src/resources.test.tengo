@@ -1,0 +1,34 @@
+test := import("@platforma-sdk/workflow-tengo:test")
+f := import("@platforma-sdk/workflow-tengo:exec.formula")
+units := import("@platforma-sdk/workflow-tengo:units")
+resources := import(":resources")
+
+TestTableMemory := func() {
+    for name, expected in {
+        filter: [1, 16, 182, 16],
+        sampler: [1, 4, 234, 16],
+        spectratype: [1, 4, 322, 16],
+        fasta: [1, 4, 91, 4],
+        kabat: [16, 4, 61, 32]
+    } {
+        spec := resources[name].onCPU
+        test.isEqual(expected[0], spec.cpu)
+        ast := f.resolveAst(spec.ram, {}, ["a.parquet", "b.parquet"])
+        small := { size: func(files) { return 1 } }
+        large := { size: func(files) { return len(files) * units.GiB } }
+        test.isEqual(expected[1] * units.GiB, f.evaluateResource(ast, small, "ram"))
+        test.isEqual(expected[2] * units.GiB, f.evaluateResource(ast, large, "ram"))
+        test.isEqual(expected[3] * units.GiB, f.fallbackOf(spec.ram))
+    }
+}
+
+TestLineCountMemory := func() {
+    spec := resources.anarci.onCPU
+    test.isEqual(16, spec.cpu)
+    ast := f.resolveAst(spec.ram, { fasta: ["input.fasta"] }, ["input.fasta", "extra.csv"])
+    small := { lineCount: func(files) { return 2 } }
+    large := { lineCount: func(files) { return len(files) * 2000000 } }
+    test.isEqual(4 * units.GiB, f.evaluateResource(ast, small, "ram"))
+    test.isEqual(127 * units.GiB, f.evaluateResource(ast, large, "ram"))
+    test.isEqual(32 * units.GiB, f.fallbackOf(spec.ram))
+}
