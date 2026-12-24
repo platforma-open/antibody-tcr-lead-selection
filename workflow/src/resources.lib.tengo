@@ -1,4 +1,17 @@
+units := import("@platforma-sdk/workflow-tengo:units")
+exec := import("@platforma-sdk/workflow-tengo:exec")
+execConstants := import("@platforma-sdk/workflow-tengo:exec.constants")
 f := import("@platforma-sdk/workflow-tengo:exec.formula")
+
+// On a queue without OOM reporting, keep the first request instead of
+// letting the SDK select the largest retry as the initial allocation.
+command := func(canRetry) {
+    cmd := exec.builder()
+    if canRetry(execConstants.HEAVY_QUEUE) {
+        cmd.oomRetry()
+    }
+    return cmd
+}
 
 // Include optional files in the total. Backends without resource formulas
 // retain each step's previous RAM request.
@@ -13,7 +26,15 @@ request := func(cpu, slope, baseGiB, floorGiB, fallbackGiB) {
 anarciRam := f.lineCount("fasta").times(f.gib(1)).dividedBy(16000).
     plus(f.gib(2)).atLeast(f.gib(4)).staticFallback(f.gib(32))
 
+// Preserve each import's first grant on both retry-capable and legacy queues.
+importOptions := func(gib) {
+    ram := gib * units.GiB
+    return { cpu: 1, memSlope: 0, memIntercept: ram, memFloor: ram }
+}
+
 export {
+    importOptions: importOptions,
+    command: command,
     filter: request(1, 90, 2, 16, 16),
     sampler: request(1, 116, 2, 4, 16),
     spectratype: request(1, 160, 2, 4, 16),

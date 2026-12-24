@@ -1,7 +1,9 @@
 // Utility functions for antibody-tcr-lead-selection workflow
 
 ll := import("@platforma-sdk/workflow-tengo:ll")
+exportSequences := import(":export-sequences")
 slices := import("@platforma-sdk/workflow-tengo:slices")
+units := import("@platforma-sdk/workflow-tengo:units")
 pt := import("@platforma-sdk/workflow-tengo:pt")
 pSpec := import("@platforma-sdk/workflow-tengo:pframes.spec")
 pUtil := import("@platforma-sdk/workflow-tengo:pframes.util")
@@ -354,7 +356,8 @@ deriveClonotypePresence := func(mainSeqsCol, datasetSpec) {
         valueType: "Int"
     }
 
-    wf := pt.workflow().cpu(1).mem("4GiB")
+    // Keep the fixed grant while allowing PTabler to retry on OOM.
+    wf := pt.workflow().cpu(1).memSlope(0).memFloor(4 * units.GiB).memIntercept(4 * units.GiB)
     wf.frame(pt.p.column("presenceSource", { spec: mainSeqsCol.spec, data: mainSeqsCol.data })).
         select(pt.sc.axis(clonotypeAxis).alias(axisId)).
         withColumns(pt.lit(1).cast("Int").alias("clonotypePresence")).
@@ -739,15 +742,13 @@ makeHeaderName := func(col, baseHeaderName, isSingleCell) {
 /**
  * Initializes and builds CDR3 sequence table with CDR3 sequences, V genes, and J genes.
  * 
- * @param pframes - PFrames import
  * @param columns - PBundle containing all columns
  * @param datasetSpec - Dataset specification with axes
  * @param isSingleCell - Whether the data is single cell
  * @return Built CDR3 sequence table
  */
-initializeCdr3SeqTable := func(pframes, columns, datasetSpec, isSingleCell) {
-    cdr3SeqTable := pframes.parquetFileBuilder()
-    cdr3SeqTable.setAxisHeader(datasetSpec.axesSpec[1].name, "clonotypeKey")
+initializeCdr3SeqTable := func(columns, datasetSpec, isSingleCell) {
+    fields := []
 
     // Process CDR3 sequences
     cdr3Sequences := columns.getColumns("cdr3Sequences")
@@ -755,10 +756,10 @@ initializeCdr3SeqTable := func(pframes, columns, datasetSpec, isSingleCell) {
         headerName := makeHeaderName(col, "cdr3Sequence", isSingleCell)
         if isSingleCell {
             if col.spec.domain["pl7.app/vdj/scClonotypeChain/index"] == "primary" {
-                cdr3SeqTable.add(col, {header: headerName})
+                fields = append(fields, {header: headerName, column: col})
             }
         } else {
-            cdr3SeqTable.add(col, {header: headerName})
+            fields = append(fields, {header: headerName, column: col})
         }
     }
 
@@ -766,19 +767,17 @@ initializeCdr3SeqTable := func(pframes, columns, datasetSpec, isSingleCell) {
     vGenes := columns.getColumns("VGenes")
     for col in vGenes {
         headerName := makeHeaderName(col, "vGene", isSingleCell)
-        cdr3SeqTable.add(col, {header: headerName})
+        fields = append(fields, {header: headerName, column: col})
     }
 
     // Process J genes
     jGenes := columns.getColumns("JGenes")
     for col in jGenes {
         headerName := makeHeaderName(col, "jGene", isSingleCell)
-        cdr3SeqTable.add(col, {header: headerName})
+        fields = append(fields, {header: headerName, column: col})
     }
 
-    cdr3SeqTable.mem("16GiB")
-    cdr3SeqTable.cpu(1)
-    return cdr3SeqTable.build()
+    return exportSequences(datasetSpec.axesSpec[1], fields)
 }
 
 /**
@@ -805,16 +804,14 @@ detectBulkChain := func(seqCols) {
 /**
  * Initializes and builds assembling sequence table with assembling AA sequences.
 
- * @param pframes - PFrames import
  * @param columns - PBundle containing all columns
  * @param datasetSpec - Dataset specification with axes
  * @param isSingleCell - Whether the data is single cell
  * @param isScFv - Whether the input is scFv data
  * @return Map with keys: assemSeqTable (built table), bulkChain, seqCols
  */
-initializeAssemSeqTable := func(pframes, columns, datasetSpec, isSingleCell, isScFv) {
-    assemSeqTable := pframes.parquetFileBuilder()
-    assemSeqTable.setAxisHeader(datasetSpec.axesSpec[1].name, "clonotypeKey")
+initializeAssemSeqTable := func(columns, datasetSpec, isSingleCell, isScFv) {
+    fields := []
 
     seqCols := undefined
     if isScFv {
@@ -835,11 +832,9 @@ initializeAssemSeqTable := func(pframes, columns, datasetSpec, isSingleCell, isS
 
     for col in seqCols {
         headerName := makeHeaderName(col, "assemblingFeature", isSingleCell)
-        assemSeqTable.add(col, {header: headerName})
+        fields = append(fields, {header: headerName, column: col})
     }
 
-    assemSeqTable.mem("16GiB")
-    assemSeqTable.cpu(1)
 
     // Detect bulk chain if needed
     bulkChain := undefined
@@ -848,7 +843,7 @@ initializeAssemSeqTable := func(pframes, columns, datasetSpec, isSingleCell, isS
     }
     
     return {
-        assemSeqTable: assemSeqTable.build(),
+        assemSeqTable: exportSequences(datasetSpec.axesSpec[1], fields),
         bulkChain: bulkChain,
         seqCols: seqCols
     }
