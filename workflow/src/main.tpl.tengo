@@ -1,6 +1,5 @@
 // Main template for clonotype filtering
 wf := import("@platforma-sdk/workflow-tengo:workflow")
-execLimits := import("@platforma-sdk/workflow-tengo:exec.limits")
 memory := import(":resources")
 assets := import("@platforma-sdk/workflow-tengo:assets")
 xsv := import("@platforma-sdk/workflow-tengo:pframes.xsv")
@@ -259,7 +258,7 @@ wf.body(func(args) {
                 // Initialize and build CDR3 sequence table
                 cdr3SeqTableBuilt := utils.initializeCdr3SeqTable(columns, datasetSpec, isSingleCell)
 
-                cdr3VspectratypeCmd := memory.command(execLimits.oomFallbacksSupported).
+                cdr3VspectratypeCmd := memory.command().
                     software(assets.importSoftware("@platforma-open/milaboratories.top-antibodies.spectratype:main")).
                     resources(memory.spectratype).
                     addFile("cdr3_sequences_input.parquet", cdr3SeqTableBuilt).

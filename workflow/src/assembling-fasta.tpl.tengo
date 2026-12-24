@@ -1,5 +1,4 @@
 self := import("@platforma-sdk/workflow-tengo:tpl")
-execLimits := import("@platforma-sdk/workflow-tengo:exec.limits")
 memory := import(":resources")
 assets := import("@platforma-sdk/workflow-tengo:assets")
 anarciSw := assets.importSoftware("@platforma-open/milaboratories.software-anarci:main")
@@ -14,7 +13,7 @@ self.body(func(inputs) {
     isSingleCell := inputs.isSingleCell // boolean
     bulkChain := inputs.bulkChain // "H" or "KL" when !isSingleCell
 
-    cmd := memory.command(execLimits.oomFallbacksSupported).
+    cmd := memory.command().
         software(assets.importSoftware("@platforma-open/milaboratories.top-antibodies.assembling-fasta:main")).
         resources(memory.fasta).
         addFile("assembling.parquet", inputTsv).
@@ -36,7 +35,7 @@ self.body(func(inputs) {
     
     // Pre-create empty CSV placeholders so that saveFile always finds the files,
     // even when ANARCI cannot number any sequences (e.g. heavily engineered scaffolds)
-     anarciBuilder := memory.command(execLimits.oomFallbacksSupported).
+     anarciBuilder := memory.command().
         software(anarciSw).
         resources(memory.anarci).
         arg("-i").arg("assembling.fasta").
@@ -57,7 +56,7 @@ self.body(func(inputs) {
         run()
 
     kabatSw := assets.importSoftware("@platforma-open/milaboratories.top-antibodies.anarci-kabat:main")
-    kabatExec := memory.command(execLimits.oomFallbacksSupported).
+    kabatExec := memory.command().
         software(kabatSw).
         resources(memory.kabat)
     if isSingleCell {

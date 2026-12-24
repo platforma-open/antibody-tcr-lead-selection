@@ -1,6 +1,5 @@
 // Template for clonotype filtering and sampling
 self := import("@platforma-sdk/workflow-tengo:tpl")
-execLimits := import("@platforma-sdk/workflow-tengo:exec.limits")
 memory := import(":resources")
 assets := import("@platforma-sdk/workflow-tengo:assets")
 pframes := import("@platforma-sdk/workflow-tengo:pframes")
@@ -31,7 +30,7 @@ self.body(func(inputs) {
     finalClonotypes := undefined
 
     // Run filtering script with selection stage tracking.
-    filterBuilder := memory.command(execLimits.oomFallbacksSupported).
+    filterBuilder := memory.command().
         software(assets.importSoftware("@platforma-open/milaboratories.top-antibodies.sample-clonotypes:filter")).
         resources(memory.filter).
         addFile("clonotypes.parquet", cloneTable, { tag: "cloneTable" }).
@@ -73,7 +72,7 @@ self.body(func(inputs) {
 
 		////////// Top Clonotypes Sampling //////////
 		// Run sampling script on filtered data, with selection stage merging
-		builder := memory.command(execLimits.oomFallbacksSupported).
+		builder := memory.command().
 			software(assets.importSoftware("@platforma-open/milaboratories.top-antibodies.sample-clonotypes:main")).
 			resources(memory.sampler).
 			addFile("filteredClonotypes.parquet", filteredClonotypes).

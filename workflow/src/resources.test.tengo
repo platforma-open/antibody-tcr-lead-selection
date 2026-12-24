@@ -54,7 +54,7 @@ TestLineCountMemory := func() {
 
 TestRetryRequests := func() {
     for enabled in [false, true] {
-        cmd := resources.command(func(queue) {
+        cmd := resources.commandForQueue(func(queue) {
             test.isEqual("heavy", queue)
             return enabled
         }).resources(resources.fasta)
