@@ -21,6 +21,15 @@ import type {
 // filter predicate union are part of the block's init-params contract, so they
 // are declared by the kind and re-exported here: the model depends on the kind,
 // never the other way round.
+// Name the types used in exported signatures so the declaration bundler
+// resolves them without generating a dangling namespace import.
+export type {
+  BlockParams,
+  Filter,
+  RankingMode,
+  RankingOrder,
+  InitializedForAnchor,
+} from "@platforma-open/milaboratories.top-antibodies.kind";
 export type * from "@platforma-open/milaboratories.top-antibodies.kind";
 
 export type LegacyBlockArgs = {
