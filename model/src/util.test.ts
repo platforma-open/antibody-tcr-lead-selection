@@ -340,17 +340,17 @@ describe("defaultClusteringSubset", () => {
 
 describe("rankingLevelOf", () => {
   test("a per-clonotype column is clonotype-level", () => {
-    expect(rankingLevelOf(col({ axesSpec: [clonotypeAxis] }), anchor)).toBe("clonotype");
+    expect(rankingLevelOf(col({ axesSpec: [clonotypeAxis] }), anchor, false)).toBe("clonotype");
   });
 
   test("a column on the cluster axis alone is cluster-level", () => {
-    expect(rankingLevelOf(col({ axesSpec: [clusterAxis] }), anchor)).toBe("cluster");
+    expect(rankingLevelOf(col({ axesSpec: [clusterAxis] }), anchor, false)).toBe("cluster");
   });
 
   test("a column carrying the record axis AND another is clonotype-level", () => {
     // Where the workflow's rule and `isOnAnchorAxes` disagree.
     const spec = col({ axesSpec: [clonotypeAxis, contrastAxis] });
-    expect(rankingLevelOf(spec, anchor)).toBe("clonotype");
+    expect(rankingLevelOf(spec, anchor, false)).toBe("clonotype");
     expect(isOnAnchorAxes(spec, anchor)).toBe(false);
   });
 
@@ -359,14 +359,26 @@ describe("rankingLevelOf", () => {
     // workflow. The label follows the workflow.
     const narrower = col({ axesSpec: [narrowerClonotypeAxis] });
     const undomained = col({ axesSpec: [undomainedClonotypeAxis] });
-    expect(rankingLevelOf(narrower, anchor)).toBe("clonotype");
-    expect(rankingLevelOf(undomained, anchor)).toBe("clonotype");
+    expect(rankingLevelOf(narrower, anchor, false)).toBe("clonotype");
+    expect(rankingLevelOf(undomained, anchor, false)).toBe("clonotype");
     expect(isOnAnchorAxes(narrower, anchor)).toBe(false);
+  });
+
+  test("a column reached through a link between two datasets is linked", () => {
+    // Whatever its axes: the other dataset's record axis can share the anchor's name.
+    expect(rankingLevelOf(col({ axesSpec: [narrowerClonotypeAxis] }), anchor, true)).toBe("linked");
+    expect(rankingLevelOf(col({ axesSpec: [clusterAxis] }), anchor, true)).toBe("linked");
+  });
+
+  test("a column on neither the record axis nor a cluster axis is linked", () => {
+    expect(rankingLevelOf(col({ axesSpec: [contrastAxis] }), anchor, false)).toBe("linked");
   });
 
   test("an anchor with no record axis has no levels to tell apart", () => {
     const sampleOnlyAnchor: PColumnSpec = { ...anchor, axesSpec: [sampleAxis] };
-    expect(rankingLevelOf(col({ axesSpec: [clusterAxis] }), sampleOnlyAnchor)).toBe("clonotype");
+    expect(rankingLevelOf(col({ axesSpec: [clusterAxis] }), sampleOnlyAnchor, false)).toBe(
+      "clonotype",
+    );
   });
 });
 
