@@ -1,0 +1,23 @@
+pt := import("@platforma-sdk/workflow-tengo:pt")
+units := import("@platforma-sdk/workflow-tengo:units")
+ll := import("@platforma-sdk/workflow-tengo:ll")
+
+// Both sequence tables have only the clonotype axis. A full join keeps keys
+// missing from some columns. Match the Parquet builder's empty string for NA.
+export func(axis, columns) {
+    ll.assert(len(columns) > 0, "Cannot export an empty sequence table")
+    entries := []
+    fields := [pt.sc.axis(axis).alias("clonotypeKey")]
+    for c in columns {
+        entries = append(entries, pt.p.column(c.header, c.column))
+        fields = append(fields, pt.col(c.header))
+    }
+    input := len(entries) == 1 ? entries[0] : pt.p.full(entries...)
+    // Fixed first request with automatic retries on supported PTabler queues.
+    wf := pt.workflow().cpu(1).memSlope(0).memFloor(16 * units.GiB).memIntercept(16 * units.GiB)
+    wf.frame(input).
+        select(pt.sc.numeric().fillNull(""), pt.sc.string().fillNull("")).
+        select(fields...).
+        save("result.parquet")
+    return wf.run().getFile("result.parquet")
+}

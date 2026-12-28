@@ -1,6 +1,6 @@
 // Main template for clonotype filtering
 wf := import("@platforma-sdk/workflow-tengo:workflow")
-exec := import("@platforma-sdk/workflow-tengo:exec")
+memory := import(":resources")
 assets := import("@platforma-sdk/workflow-tengo:assets")
 xsv := import("@platforma-sdk/workflow-tengo:pframes.xsv")
 pframes := import("@platforma-sdk/workflow-tengo:pframes")
@@ -256,12 +256,11 @@ wf.body(func(args) {
             if !hasNoGeneCalls {
                 ////////// CDR3 Length Calculation //////////
                 // Initialize and build CDR3 sequence table
-                cdr3SeqTableBuilt := utils.initializeCdr3SeqTable(pframes, columns, datasetSpec, isSingleCell)
+                cdr3SeqTableBuilt := utils.initializeCdr3SeqTable(columns, datasetSpec, isSingleCell)
 
-                cdr3VspectratypeCmd := exec.builder().
+                cdr3VspectratypeCmd := memory.command().
                     software(assets.importSoftware("@platforma-open/milaboratories.top-antibodies.spectratype:main")).
-                    mem("16GiB").
-                    cpu(1).
+                    resources(memory.spectratype).
                     addFile("cdr3_sequences_input.parquet", cdr3SeqTableBuilt).
                     arg("--input_parquet").arg("cdr3_sequences_input.parquet").
                     arg("--spectratype_tsv").arg("spectratype.tsv").
@@ -286,20 +285,20 @@ wf.body(func(args) {
 
                 cdr3VspectratypePf := xsv.importFile(cdr3VspectratypeCmd.getFile("spectratype.tsv"),
                                                     "tsv", spectratypeConv.getColumns(),
-                                                    {cpu: 1, mem: "16GiB"})
+                                                    memory.importOptions(16))
                 outputs["cdr3VspectratypePf"] = pframes.exportFrame(cdr3VspectratypePf)
 
                 // For vjUsage structure is [chain][vGene][jGene] -> count
                 vjUsagePf := xsv.importFile(cdr3VspectratypeCmd.getFile("vj_usage.tsv"),
                                             "tsv", vjUsageConv.getColumns(),
-                                            {cpu: 1, mem: "16GiB"})
+                                            memory.importOptions(16))
                 outputs["vjUsagePf"] = pframes.exportFrame(vjUsagePf)
 
                 if args.kabatNumbering == true {
                     ////////// Assembling AA sequences //////////
                     // Initialize and build assembling sequence table
                     isScFv := len(columns.getColumns("scFvDetect")) > 0
-                    assemInit := utils.initializeAssemSeqTable(pframes, columns, datasetSpec, isSingleCell, isScFv)
+                    assemInit := utils.initializeAssemSeqTable(columns, datasetSpec, isSingleCell, isScFv)
                     assemSeqTableBuilt := assemInit.assemSeqTable
                     bulkChain := assemInit.bulkChain
                     seqCols := assemInit.seqCols
@@ -322,7 +321,7 @@ wf.body(func(args) {
                         if f != undefined { featName = f }
                     }
                     // Convert kabat.tsv to PFrame with proper specs (bulk: select heavy/light)
-                    kabatPf := xsv.importFile(kabatFile, "tsv", kabatConv.getColumns(datasetSpec, featName, bulkChain), {cpu: 1, mem: "8GiB"})
+                    kabatPf := xsv.importFile(kabatFile, "tsv", kabatConv.getColumns(datasetSpec, featName, bulkChain), memory.importOptions(8))
                     outputs["assemblingKabatPf"] = pframes.exportFrame(kabatPf)
                     outputs["kabatStatsContent"] = assem.output("kabatStats")
                 }

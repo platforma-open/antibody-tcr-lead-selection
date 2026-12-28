@@ -1,0 +1,74 @@
+fallback := import("@platforma-sdk/workflow-tengo:exec.fallback")
+test := import("@platforma-sdk/workflow-tengo:test")
+f := import("@platforma-sdk/workflow-tengo:exec.formula")
+units := import("@platforma-sdk/workflow-tengo:units")
+resources := import(":resources")
+
+TestTableMemory := func() {
+    for name, expected in {
+        filter: [1, 16, 182, 16],
+        sampler: [1, 4, 234, 16],
+        spectratype: [1, 4, 322, 16],
+        fasta: [1, 4, 91, 4],
+        kabat: [16, 4, 61, 32]
+    } {
+        spec := resources[name].onCPU
+        test.isEqual(expected[0], spec.cpu)
+        ast := f.resolveAst(spec.ram, {}, ["a.parquet", "b.parquet"])
+        small := { size: func(files) { return 1 } }
+        large := { size: func(files) { return len(files) * units.GiB } }
+        test.isEqual(expected[1] * units.GiB, f.evaluateResource(ast, small, "ram"))
+        test.isEqual(expected[2] * units.GiB, f.evaluateResource(ast, large, "ram"))
+        test.isEqual(expected[3] * units.GiB, f.fallbackOf(spec.ram))
+    }
+}
+
+// Tightest synthetic cases. Use total input bytes and round peak GiB up.
+TestMeasuredHeadroom := func() {
+    for name, point in {
+        filter: [304099461, 12.45],
+        sampler: [304108568, 16.38],
+        spectratype: [629839426, 46.77],
+        fasta: [615600636, 12.89],
+        kabat: [336795362, 4.55]
+    } {
+        ast := f.resolveAst(resources[name].onCPU.ram, {}, ["input.parquet"])
+        request := f.evaluateResource(ast, { size: func(files) { return point[0] } }, "ram")
+        test.isTrue(request >= int(2 * point[1] * units.GiB))
+    }
+}
+
+TestLineCountMemory := func() {
+    spec := resources.anarci.onCPU
+    test.isEqual(16, spec.cpu)
+    ast := f.resolveAst(spec.ram, { fasta: ["input.fasta"] }, ["input.fasta", "extra.csv"])
+    small := { lineCount: func(files) { return 2 } }
+    large := { lineCount: func(files) { return len(files) * 2000000 } }
+    test.isEqual(4 * units.GiB, f.evaluateResource(ast, small, "ram"))
+    test.isEqual(127 * units.GiB, f.evaluateResource(ast, large, "ram"))
+    // 300,000 synthetic records at six workers peaked at 18.064 GiB.
+    measured := { lineCount: func(files) { return 600000 } }
+    test.isTrue(f.evaluateResource(ast, measured, "ram") >= int(2 * 18.07 * units.GiB))
+    test.isEqual(32 * units.GiB, f.fallbackOf(spec.ram))
+}
+
+TestRetryRequests := func() {
+    for enabled in [false, true] {
+        cmd := resources.commandForQueue(func(queue) {
+            test.isEqual("heavy", queue)
+            return enabled
+        }).resources(resources.fasta)
+        for i, factor in (enabled ? [1, 2, 4] : [1]) {
+            if i > 0 { cmd = cmd._fallbackEntries().OOM[0].builder }
+            test.isEqual(factor * 4 * units.GiB, fallback.ramBytes(cmd._ramRequest()))
+        }
+        test.isTrue(is_undefined(cmd._fallbackEntries()))
+    }
+}
+
+TestImportRequests := func() {
+    for gib in [8, 16] {
+        bytes := gib * units.GiB
+        test.isEqual({ cpu: 1, memSlope: 0, memIntercept: bytes, memFloor: bytes }, resources.importOptions(gib))
+    }
+}
