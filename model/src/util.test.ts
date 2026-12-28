@@ -1,7 +1,13 @@
-import type { AxisSpec, ColumnRecipe, PColumnSpec } from "@platforma-sdk/model";
-import { canonicalizeAxisId, createGlobalPObjectId } from "@platforma-sdk/model";
-import { describe, expect, test } from "vitest";
+import type { AxisSpec, ColumnRecipe, PColumnSpec, PObjectId } from "@platforma-sdk/model";
 import {
+  canonicalizeAxisId,
+  createColumnDiscoveredId,
+  createGlobalPObjectId,
+  DataColumn,
+} from "@platforma-sdk/model";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  dedupByLeafId,
   defaultsForSubset,
   defaultClusteringSubset,
   isOnAnchorAxes,
@@ -13,6 +19,7 @@ import {
   rankingLevelOf,
   normalizeWeights,
   readInitializedForAnchor,
+  withoutPerSampleLinked,
   withRankingWeights,
 } from "./util";
 
@@ -379,6 +386,92 @@ describe("rankingLevelOf", () => {
     expect(rankingLevelOf(col({ axesSpec: [clusterAxis] }), sampleOnlyAnchor, false)).toBe(
       "clonotype",
     );
+  });
+});
+
+describe("withoutPerSampleLinked", () => {
+  const idOf = (name: string) => createGlobalPObjectId("block1", name);
+  const cellAxis: AxisSpec = { type: "String", name: "pl7.app/sc/cellId" };
+
+  /** Linker specs as the pool would resolve them. `unreadable` is deliberately absent. */
+  const linkerSpecs = new Map<PObjectId, PColumnSpec>([
+    [idOf("clusterLinker"), col({ axesSpec: [clonotypeAxis, clusterAxis] })],
+    [idOf("datasetLinker"), col({ axesSpec: [clonotypeAxis, narrowerClonotypeAxis] })],
+    [idOf("cellLinker"), col({ axesSpec: [sampleAxis, cellAxis, clonotypeAxis] })],
+  ]);
+
+  /** A column as discovery returns it: the leaf, reached through `linkers` in order. */
+  const reached = (leaf: string, ...linkers: string[]) => {
+    const leafId = idOf(leaf);
+    const linkerIds = linkers.map(idOf);
+    const query = linkerIds.reduceRight<unknown>(
+      (inner, linker) => ({
+        type: "linkerJoin",
+        linker: { column: linker },
+        secondary: [{ entry: inner }],
+      }),
+      { type: "column", column: leafId },
+    );
+    return {
+      id: linkerIds.length
+        ? createColumnDiscoveredId({
+            column: leafId,
+            path: linkerIds.map((column) => ({ type: "linker" as const, column })),
+          })
+        : leafId,
+      getQuery: () => query,
+    } as unknown as ColumnRecipe;
+  };
+
+  const kept = (...recipes: ColumnRecipe[]) =>
+    withoutPerSampleLinked(recipes, sampleAxis.name).map((c) => c.id);
+
+  beforeEach(() => {
+    vi.spyOn(DataColumn, "fromId").mockImplementation(((id: PObjectId) => {
+      const spec = linkerSpecs.get(id);
+      return spec && { getSpec: () => spec };
+    }) as unknown as typeof DataColumn.fromId);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  test("a column reached without a linker is kept", () => {
+    const direct = reached("direct");
+    expect(kept(direct)).toEqual([direct.id]);
+    expect(DataColumn.fromId).not.toHaveBeenCalled();
+  });
+
+  test("a column reached through linkers with no sample axis is kept", () => {
+    const linked = reached("linked", "datasetLinker", "clusterLinker");
+    expect(kept(linked)).toEqual([linked.id]);
+  });
+
+  test.each([
+    { where: "first", linkers: ["cellLinker", "clusterLinker"] },
+    { where: "last", linkers: ["datasetLinker", "cellLinker"] },
+    { where: "only", linkers: ["cellLinker"] },
+  ])("a column behind a per-sample linker is dropped ($where on the path)", ({ linkers }) => {
+    expect(kept(reached("perCell", ...linkers))).toEqual([]);
+  });
+
+  test("a linker whose spec cannot be read counts as per-sample", () => {
+    expect(kept(reached("pending", "unreadable"))).toEqual([]);
+  });
+
+  test("only the per-sample variant of a column reachable both ways is dropped", () => {
+    const perCell = reached("both", "datasetLinker", "cellLinker");
+    const safe = reached("both", "clusterLinker");
+    expect(kept(perCell, safe)).toEqual([safe.id]);
+  });
+
+  // Deduplicating first would keep the per-sample variant and then lose the column.
+  test("filtering before the dedup keeps a column whose first variant is per-sample", () => {
+    const perCell = reached("both", "datasetLinker", "cellLinker");
+    const safe = reached("both", "clusterLinker");
+    const filtered = withoutPerSampleLinked([perCell, safe], sampleAxis.name);
+    expect(dedupByLeafId(filtered)).toEqual([safe]);
+    expect(withoutPerSampleLinked(dedupByLeafId([perCell, safe]), sampleAxis.name)).toEqual([]);
   });
 });
 
