@@ -50,7 +50,7 @@ import {
   ANCHORED_DISCOVERY,
   isProducedByLeadSelection,
   perSampleColumnSelector,
-  withoutPerSampleLinkers,
+  withoutPerSampleLinked,
   isRankableMatch,
   isUsableRankingWeight,
   MAX_RANKING_WEIGHT,
@@ -404,6 +404,7 @@ export const platforma = BlockModelV3.create({ dataModel: blockDataModel, kind }
     const levelGroups = {
       cluster: `${levelLabels.cluster} metrics`,
       clonotype: `${levelLabels.clonotype} metrics`,
+      linked: `${levelLabels.linked} metrics`,
     };
 
     const options = deriveRecipeOptions(rankableMatches, { includeNativeLabel: true }).map(
@@ -413,7 +414,8 @@ export const platforma = BlockModelV3.create({ dataModel: blockDataModel, kind }
         value: matchToColumnId(c, inputAnchor!),
         // What PlDropdown buckets the option list by, so picking a column shows which metrics act
         // on whole clusters and which reorder within one.
-        group: levelGroups[rankingLevelOf(c.getSpec(), result.anchorSpec)],
+        // `linkHint` is set only for a column reached through a link between two datasets.
+        group: levelGroups[rankingLevelOf(c.getSpec(), result.anchorSpec, linkHint !== undefined)],
       }),
     );
 
@@ -547,17 +549,19 @@ export const platforma = BlockModelV3.create({ dataModel: blockDataModel, kind }
     // to them stay out, as in the filter and ranking options (see
     // `perSampleColumnSelector`).
     const sampleAxisName = anchorSpec.axesSpec[0].name;
-    const poolDiscovered = withoutPerSampleLinkers(ColumnsCollection(), sampleAxisName)
-      .discover({
-        anchors: { main: leadSelectionSpec },
-        ...ANCHORED_DISCOVERY,
-        exclude: perSampleColumnSelector(sampleAxisName),
-      })
-      .getColumns()
-      .filter((c) => {
-        const spec = c.getSpec();
-        return !isProducedByLeadSelection(spec);
-      });
+    const poolDiscovered = withoutPerSampleLinked(
+      ColumnsCollection()
+        .discover({
+          anchors: { main: leadSelectionSpec },
+          ...ANCHORED_DISCOVERY,
+          exclude: perSampleColumnSelector(sampleAxisName),
+        })
+        .getColumns(),
+      sampleAxisName,
+    ).filter((c) => {
+      const spec = c.getSpec();
+      return !isProducedByLeadSelection(spec);
+    });
 
     const primaryColumns = poolDiscovered.filter((c) => c.id === leadSelectionCol.id);
     const secondaryColumns = poolDiscovered.filter((c) => c.id !== leadSelectionCol.id);

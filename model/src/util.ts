@@ -162,8 +162,8 @@ export const isClusterIdAxisName = (name: string): boolean => CLUSTER_ID_AXIS_NA
  *
  * - {@link perSampleColumnSelector} drops a column that carries the sample axis
  *   from the results.
- * - {@link withoutPerSampleLinkers} removes, before discovery, a linker that
- *   carries the sample axis, so discovery cannot walk through it. The single-cell
+ * - {@link withoutPerSampleLinked} drops, after discovery, a column reached through
+ *   a linker that carries the sample axis. The single-cell
  *   cell linker `[sampleId, cellId, clonotypeKey]` is one: the engine joins along
  *   it from a clonotype to each of its cells and then drops the cell axes, so
  *   every column reached through it repeats the clonotype once per cell. Each
@@ -176,17 +176,29 @@ export function perSampleColumnSelector(sampleAxisName: string): RelaxedColumnSe
   return { axes: [{ name: exactMatch(sampleAxisName) }], partialAxesMatch: true };
 }
 
-/** Removes the linkers that carry the sample axis from `collection`; see {@link perSampleColumnSelector}. */
-export function withoutPerSampleLinkers(
-  collection: ColumnsCollection,
+/**
+ * Drops the columns reached through a linker that carries the sample axis; see
+ * {@link perSampleColumnSelector}.
+ *
+ * Runs on the results, not on the source: `ColumnsCollection.filter` never returns a linker,
+ * so a filtered source has none left and discovery reaches no linked column at all.
+ * A linker whose spec cannot be read yet counts as per-sample.
+ */
+export function withoutPerSampleLinked<R extends ColumnRecipe>(
+  recipes: R[],
   sampleAxisName: string,
-): ColumnsCollection {
-  return collection.filter({
-    exclude: {
-      annotations: { [Annotation.IsLinkerColumn]: exactMatch("true") },
-      ...perSampleColumnSelector(sampleAxisName),
-    },
-  });
+): R[] {
+  const verdicts = new Map<PObjectId, boolean>();
+  const isPerSampleLinker = (id: PObjectId): boolean => {
+    let verdict = verdicts.get(id);
+    if (verdict === undefined) {
+      const axes = DataColumn.fromId(id)?.getSpec().axesSpec;
+      verdict = axes?.some((axis) => axis.name === sampleAxisName) ?? true;
+      verdicts.set(id, verdict);
+    }
+    return verdict;
+  };
+  return recipes.filter((c) => !collectLinkerIds(c).some(isPerSampleLinker));
 }
 
 /**
@@ -443,19 +455,26 @@ export function normalizeWeights(weights: readonly number[]): number[] {
   return weights.map((w) => w / total);
 }
 
-/** Whether a ranking metric describes one record or a whole cluster of them.
+/** Whether a ranking metric describes one record, a whole cluster of them, or something the
+ * record is linked to: another dataset's record, a lineage.
  * The record label comes from the detected modality: Peptide, Variant, Clonotype, or Sequence.
  */
-export type RankingLevel = "clonotype" | "cluster";
+export type RankingLevel = "clonotype" | "cluster" | "linked";
 
 /**
- * Which level a ranking metric acts on: cluster-level when its axes do not include the
- * anchor's record axis.
+ * Which level a ranking metric acts on. `peerLinked` is true for a column reached through a
+ * link between two datasets: it describes the other dataset's record, whatever its axes are.
  */
-export function rankingLevelOf(spec: PColumnSpec, anchorSpec: PColumnSpec): RankingLevel {
+export function rankingLevelOf(
+  spec: PColumnSpec,
+  anchorSpec: PColumnSpec,
+  peerLinked: boolean,
+): RankingLevel {
   const recordAxisName = anchorSpec.axesSpec[1]?.name;
   if (recordAxisName === undefined) return "clonotype";
-  return spec.axesSpec.some((axis) => axis.name === recordAxisName) ? "clonotype" : "cluster";
+  if (peerLinked) return "linked";
+  if (spec.axesSpec.some((axis) => axis.name === recordAxisName)) return "clonotype";
+  return spec.axesSpec.some((axis) => isClusterIdAxisName(axis.name)) ? "cluster" : "linked";
 }
 
 /** What one record is called: Clonotype, Peptide, Variant, or Sequence when unplaceable. */
@@ -477,7 +496,7 @@ export function recordLabel(anchorSpec: PColumnSpec): string {
  * `group` off the option itself.
  */
 export function rankingLevelLabels(anchorSpec: PColumnSpec): Record<RankingLevel, string> {
-  return { cluster: "Cluster", clonotype: recordLabel(anchorSpec) };
+  return { cluster: "Cluster", clonotype: recordLabel(anchorSpec), linked: "Linked" };
 }
 
 /**
@@ -709,26 +728,30 @@ export function buildCollection(
 
   const sampleAxisName = anchorSpec.axesSpec[0].name;
 
-  // Host-driven base: the whole upstream result pool minus the linkers that carry
-  // the sample axis (see `perSampleColumnSelector`). The other linker columns are
+  // Host-driven base: the whole upstream result pool. Linker columns are
   // kept in the source so anchored discovery can traverse them; they're dropped
   // from results (along with label/cluster-mapping/per-sample columns) host-side
   // via `discoveryExcludeSelectors`. Only File / lead-selection-produced survive
   // to the `isSelectableMatch` post-filter.
-  const collection = withoutPerSampleLinkers(ColumnsCollection(["result_pool"]), sampleAxisName);
+  const collection = ColumnsCollection(["result_pool"]);
 
   // Use the full 2-axis input anchor as the discovery anchor. The anchored ID
   // deriver keys idx:0=sampleId, idx:1=clonotypeKey — matching the workflow's
   // `addAnchor("main", inputAnchor)` reference frame — so discovered column ids
   // resolve correctly in bundleBuilder.
+  // Per-sample-linked variants go before the dedup, so a column also reachable another way
+  // keeps that way.
   const allMatches = dedupByLeafId(
-    collection
-      .discover({
-        anchors: { main: anchorSpec },
-        ...ANCHORED_DISCOVERY,
-        exclude: discoveryExcludeSelectors(sampleAxisName),
-      })
-      .getColumns(),
+    withoutPerSampleLinked(
+      collection
+        .discover({
+          anchors: { main: anchorSpec },
+          ...ANCHORED_DISCOVERY,
+          exclude: discoveryExcludeSelectors(sampleAxisName),
+        })
+        .getColumns(),
+      sampleAxisName,
+    ),
   ).filter(isSelectableMatch);
 
   // Scores seed the default filters and every preset. A score qualifies when it resolves to
